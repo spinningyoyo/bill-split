@@ -1,0 +1,39 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-ink: #15171c;
+  --color-body: #3a3f4b;
+  --color-muted: #5b6170;
+  --color-line: #e3e5ea;
+  --color-field: #d5d9e2;
+  --color-ground: #f5f6f8;
+  --color-accent: #1f6b3a;
+  --color-accent-dark: #14532d;
+  --color-accent-soft: #e5f1dd;
+  --color-warn: #9a4a06;
+  --color-warn-ink: #7a3a05;
+  --color-warn-bg: #fef3e2;
+  --color-warn-line: #f3d2a2;
+  --color-ok: #15803d;
+  --color-ok-bg: #e9f7ee;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Money columns line up. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
