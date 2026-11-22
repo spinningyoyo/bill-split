@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Split } from './types';
-import { newSplit, scanReceipt, splitFromReceipt } from './lib/api';
+import { newSplit, receiptFromParsed, scanReceipt } from './lib/api';
+import { allItems } from './lib/split';
 import { loadDraft, saveDraft } from './lib/storage';
 import Start from './screens/Start';
 import Review from './screens/Review';
@@ -47,7 +48,7 @@ export default function App() {
   const update: Update = useCallback((fn) => setSplit((s) => (s ? fn(s) : s)), []);
 
   const replaceDraft = () =>
-    !split || split.items.length === 0 || confirm('Start a new split? The one in progress will be replaced.');
+    !split || allItems(split).length === 0 || confirm('Start a new split? The one in progress will be replaced.');
 
   const begin = (s: Split, at: Step) => {
     setError(null);
@@ -61,7 +62,7 @@ export default function App() {
     setError(null);
     setScanning(true);
     try {
-      begin(splitFromReceipt(await scanReceipt(file)), 'review');
+      begin(newSplit(receiptFromParsed(await scanReceipt(file))), 'review');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong reading the receipt.');
     } finally {
@@ -79,7 +80,7 @@ export default function App() {
     <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-ground">
       {step === 'start' || !split ? (
         <Start
-          draft={split && split.items.length > 0 ? split : null}
+          draft={split && allItems(split).length > 0 ? split : null}
           draftStep={lastStep.current}
           scanning={scanning}
           error={error}

@@ -1,7 +1,7 @@
 import type { Assignment, Item, Person } from '../types';
-import type { ScreenProps } from './props';
-import { Avatar, BottomBar, TopBar, primaryBtn } from '../components/ui';
-import { allocate, computeSplit, isAssigned, normalizeAssignment } from '../lib/split';
+import { editReceipt, type ScreenProps } from './props';
+import { Avatar, BottomBar, TopBar, primaryBtn, sectionLabel } from '../components/ui';
+import { allItems, allocate, computeSplit, isAssigned, normalizeAssignment } from '../lib/split';
 import { formatMoney } from '../lib/money';
 import { initials } from '../lib/util';
 
@@ -51,15 +51,12 @@ function caption(ids: string[], people: Person[], cents: number): string {
 }
 
 export default function Assign({ split, go, back, update }: ScreenProps) {
-  const { people, items } = split;
+  const { people, receipts } = split;
   const labels = initials(people.map((p) => p.name));
   const validIds = new Set(people.map((p) => p.id));
   const result = computeSplit(split);
-  const assignmentOf = (item: Item) => normalizeAssignment(item, split.assignments[item.id], validIds);
-  const unassigned = items.filter((i) => !isAssigned(assignmentOf(i))).length;
-
-  const setAssignment = (itemId: string, a: Assignment) =>
-    update((s) => ({ ...s, assignments: { ...s.assignments, [itemId]: a } }));
+  const assignmentOf = (item: Item) => normalizeAssignment(item, validIds);
+  const unassigned = allItems(split).filter((i) => !isAssigned(assignmentOf(i))).length;
 
   return (
     <>
@@ -76,71 +73,80 @@ export default function Assign({ split, go, back, update }: ScreenProps) {
       </TopBar>
 
       <main className="flex flex-col gap-2.5 px-4 pt-3.5 pb-4">
-        {items.map((item) => {
-          const a = assignmentOf(item);
-          const price = item.priceCents ?? 0;
-          const done = isAssigned(a);
+        {receipts.map((receipt) => {
+          const setAssignment = (itemId: string, a: Assignment) =>
+            editReceipt(update, receipt.id, (r) => ({ ...r, items: r.items.map((i) => (i.id === itemId ? { ...i, assignment: a } : i)) }));
           return (
-            <section key={item.id} className={`flex flex-col gap-2 rounded-[14px] border bg-white p-3 ${done ? 'border-line' : 'border-[#E3A65C]'}`}>
-              <div className="flex items-baseline gap-2">
-                {item.qty > 1 && <span className="font-mono text-sm text-muted">{item.qty}×</span>}
-                <span className="flex-1 text-base font-semibold">{item.name || 'Item'}</span>
-                <span className="font-mono text-[15px] font-medium tabular">{formatMoney(price)}</span>
-              </div>
-
-              {a.mode === 'units' ? (
-                a.units.map((ids, u) => {
-                  const unitCents = allocate(price, a.units.map(() => 1))[u];
-                  return (
-                    <div key={u} className="flex flex-wrap items-center gap-1.5">
-                      <span className="w-[84px] text-[13px] whitespace-nowrap text-muted">
-                        #{u + 1} <span className="font-mono tabular">{formatMoney(unitCents)}</span>
-                      </span>
-                      <Chips
-                        people={people}
-                        labels={labels}
-                        selected={ids}
-                        onToggle={(id) => setAssignment(item.id, { mode: 'units', units: a.units.map((x, k) => (k === u ? toggle(x, id) : x)) })}
-                      />
-                      {ids.length > 1 && <span className="ml-auto text-[13px] text-muted">{caption(ids, people, unitCents)}</span>}
+            <div key={receipt.id} className="flex flex-col gap-2.5">
+              {receipts.length > 1 && <h2 className={`px-1 pt-2 ${sectionLabel}`}>{receipt.name || 'Receipt'}</h2>}
+              {receipt.items.map((item) => {
+                const a = assignmentOf(item);
+                const price = item.priceCents ?? 0;
+                const done = isAssigned(a);
+                return (
+                  <section key={item.id} className={`flex flex-col gap-2 rounded-[14px] border bg-white p-3 ${done ? 'border-line' : 'border-[#E3A65C]'}`}>
+                    <div className="flex items-baseline gap-2">
+                      {item.qty > 1 && <span className="font-mono text-sm text-muted">{item.qty}×</span>}
+                      <span className="flex-1 text-base font-semibold">{item.name || 'Item'}</span>
+                      <span className="font-mono text-[15px] font-medium tabular">{formatMoney(price)}</span>
                     </div>
-                  );
-                })
-              ) : (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Chips people={people} labels={labels} selected={a.people} onToggle={(id) => setAssignment(item.id, { mode: 'whole', people: toggle(a.people, id) })} />
-                  {people.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setAssignment(item.id, { mode: 'whole', people: a.people.length === people.length ? [] : people.map((p) => p.id) })}
-                      className="h-11 px-2.5 text-[13px] font-medium text-accent hover:text-accent-dark"
-                    >
-                      {a.people.length === people.length ? 'None' : 'All'}
-                    </button>
-                  )}
-                  <span className={`ml-auto text-right text-[13px] ${a.people.length === 0 ? 'text-warn' : 'text-muted'}`}>{caption(a.people, people, price)}</span>
-                </div>
-              )}
 
-              {item.qty > 1 && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setAssignment(
-                      item.id,
-                      a.mode === 'units'
-                        ? { mode: 'whole', people: [...new Set(a.units.flat())] }
-                        : { mode: 'units', units: Array.from({ length: item.qty }, () => [...a.people]) },
-                    )
-                  }
-                  className="self-start py-1.5 text-[13px] font-medium text-accent hover:text-accent-dark"
-                >
-                  {a.mode === 'units'
-                    ? 'Assign as one item'
-                    : `Split by unit (${item.qty} × ${formatMoney(allocate(price, Array(item.qty).fill(1))[0])})`}
-                </button>
-              )}
-            </section>
+                    {a.mode === 'units' ? (
+                      a.units.map((ids, u) => {
+                        const unitCents = allocate(price, a.units.map(() => 1))[u];
+                        return (
+                          <div key={u} className="flex flex-wrap items-center gap-1.5">
+                            <span className="w-[84px] text-[13px] whitespace-nowrap text-muted">
+                              #{u + 1} <span className="font-mono tabular">{formatMoney(unitCents)}</span>
+                            </span>
+                            <Chips
+                              people={people}
+                              labels={labels}
+                              selected={ids}
+                              onToggle={(id) => setAssignment(item.id, { mode: 'units', units: a.units.map((x, k) => (k === u ? toggle(x, id) : x)) })}
+                            />
+                            {ids.length > 1 && <span className="ml-auto text-[13px] text-muted">{caption(ids, people, unitCents)}</span>}
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Chips people={people} labels={labels} selected={a.people} onToggle={(id) => setAssignment(item.id, { mode: 'whole', people: toggle(a.people, id) })} />
+                        {people.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setAssignment(item.id, { mode: 'whole', people: a.people.length === people.length ? [] : people.map((p) => p.id) })}
+                            className="h-11 px-2.5 text-[13px] font-medium text-accent hover:text-accent-dark"
+                          >
+                            {a.people.length === people.length ? 'None' : 'All'}
+                          </button>
+                        )}
+                        <span className={`ml-auto text-right text-[13px] ${a.people.length === 0 ? 'text-warn' : 'text-muted'}`}>{caption(a.people, people, price)}</span>
+                      </div>
+                    )}
+
+                    {item.qty > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAssignment(
+                            item.id,
+                            a.mode === 'units'
+                              ? { mode: 'whole', people: [...new Set(a.units.flat())] }
+                              : { mode: 'units', units: Array.from({ length: item.qty }, () => [...a.people]) },
+                          )
+                        }
+                        className="self-start py-1.5 text-[13px] font-medium text-accent hover:text-accent-dark"
+                      >
+                        {a.mode === 'units'
+                          ? 'Assign as one item'
+                          : `Split by unit (${item.qty} × ${formatMoney(allocate(price, Array(item.qty).fill(1))[0])})`}
+                      </button>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
           );
         })}
       </main>

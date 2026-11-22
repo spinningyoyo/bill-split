@@ -51,6 +51,12 @@ const ICONS = {
     </>
   ),
   chevronDown: <path d="M6 9l6 6 6-6" />,
+  arrow: (
+    <>
+      <path d="M5 12h14" />
+      <path d="M13 6l6 6-6 6" />
+    </>
+  ),
   trash: (
     <>
       <path d="M4 7h16" />
@@ -106,7 +112,7 @@ export function TopBar({
       </div>
       <div className="grid grid-cols-5 gap-1 px-4 pb-2.5" aria-hidden="true">
         {STEPS.map((s, i) => (
-          <div key={s} className={`h-1 rounded-full ${i <= index ? 'bg-accent' : 'bg-[#DDE1E8]'}`} />
+          <div key={s} className={`h-1 rounded-full ${i <= index ? 'bg-accent' : 'bg-field'}`} />
         ))}
       </div>
       {children}

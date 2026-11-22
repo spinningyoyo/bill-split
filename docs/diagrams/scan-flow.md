@@ -30,7 +30,7 @@ sequenceDiagram
     P-->>S: ParsedReceipt
     S-->>B: 200 JSON (dollars)
   end
-  B->>B: splitFromReceipt: dollars → cents, add "Me", pick tip mode
+  B->>B: receiptFromParsed: dollars → cents, pick tip mode<br/>(first receipt: newSplit adds "Me"; later ones join the split)
   B->>You: Review screen (flagged lines highlighted)
 ```
 

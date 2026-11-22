@@ -37,6 +37,15 @@ RECEIPT = [
     ("THANK YOU!", "", "c", 0.9),
 ]
 
+# A second receipt from the same night, to show splitting several receipts.
+BAR = [
+    ("THE TAP ROOM", "", "c", 1.2), ("88 Valencia St", "", "c", 0.8),
+    ("-", "", "rule", 0),
+    ("2 Hazy IPA", "14.00", "l", 1.0), ("Truffle Fries", "8.99", "l", 1.0),
+    ("-", "", "rule", 0),
+    ("SUBTOTAL", "22.99", "l", 1.0), ("TAX", "1.98", "l", 1.0), ("TOTAL", "24.97", "l", 1.1),
+]
+
 # A translucent green dot where the next tap lands, so the GIF shows what was pressed.
 TAP_JS = """([x, y]) => {
   const d = document.createElement('div');
@@ -51,11 +60,12 @@ TAP_JS = """([x, y]) => {
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        receipt = Path(tmp) / "luna-taqueria.jpg"
-        make_receipt(receipt)
+        receipt, bar = Path(tmp) / "luna-taqueria.jpg", Path(tmp) / "tap-room.jpg"
+        make_receipt(receipt, RECEIPT)
+        make_receipt(bar, BAR)
         server = start_server()
         try:
-            frames = capture(f"http://127.0.0.1:{PORT}/", receipt)
+            frames = capture(f"http://127.0.0.1:{PORT}/", receipt, bar)
         finally:
             server.terminate()
             server.wait(timeout=10)
@@ -65,11 +75,11 @@ def main() -> None:
     print(f"Wrote {len(frames)}-frame GIF and screenshots to {OUT.relative_to(ROOT)}/")
 
 
-def make_receipt(path: Path) -> None:
+def make_receipt(path: Path, lines: list[tuple[str, str, str, float]]) -> None:
     """A receipt-like photo: off-white paper on a dark table, slightly rotated, noisy."""
     font, width = cv2.FONT_HERSHEY_SIMPLEX, 680
-    paper = np.full((100 + 60 * len(RECEIPT), width, 3), (236, 241, 244), np.uint8)
-    for i, (left, right, kind, scale) in enumerate(RECEIPT):
+    paper = np.full((100 + 60 * len(lines), width, 3), (236, 241, 244), np.uint8)
+    for i, (left, right, kind, scale) in enumerate(lines):
         y = 80 + 60 * i
         if kind == "rule":
             for x in range(30, width - 30, 18):
@@ -110,7 +120,7 @@ def start_server() -> subprocess.Popen:
     sys.exit(f"The server didn't start on port {PORT}. Is something else using it?")
 
 
-def capture(base: str, receipt: Path) -> list[tuple[Image.Image, int]]:
+def capture(base: str, receipt: Path, bar: Path) -> list[tuple[Image.Image, int]]:
     """Walk through one split, saving a screenshot per step. Returns GIF frames with durations in ms."""
     frames: list[tuple[Image.Image, int]] = []
 
@@ -132,6 +142,14 @@ def capture(base: str, receipt: Path) -> list[tuple[Image.Image, int]]:
         target.click()
         page.wait_for_timeout(150)
 
+    def upload(page: Page, button: Locator, photo: Path) -> None:
+        # Upload rather than camera: a camera can't be recorded.
+        with page.expect_file_chooser() as chooser:
+            tap(page, button, 700)
+        chooser.value.set_files(photo)
+        page.wait_for_selector("text=Reading the receipt", timeout=5000)
+        frame(page, 1000)
+
     def card(page: Page, name: str) -> Locator:
         return page.locator("section").filter(has=page.get_by_text(name, exact=True)).first
 
@@ -145,14 +163,16 @@ def capture(base: str, receipt: Path) -> list[tuple[Image.Image, int]]:
         shot(page, "01-start")
         frame(page, 1600)
 
-        # Upload rather than camera: a camera can't be recorded.
-        tap(page, page.get_by_role("button", name="Upload an image"), 700)
-        page.locator('input[type=file][accept="image/*"]:not([capture])').set_input_files(receipt)
-        page.wait_for_selector("text=Reading the receipt", timeout=5000)
-        frame(page, 1000)
+        upload(page, page.get_by_role("button", name="Upload an image"), receipt)
         page.wait_for_selector("text=Review items", timeout=60000)
         page.wait_for_timeout(300)
         shot(page, "02-review")
+        frame(page, 2200)
+
+        upload(page, page.get_by_role("button", name="Upload", exact=True), bar)
+        page.wait_for_selector("text=Review 2 receipts", timeout=60000)
+        page.wait_for_timeout(800)  # the new receipt scrolls into view
+        shot(page, "03-second-receipt")
         frame(page, 2200)
 
         tap(page, page.get_by_role("button", name="Continue"))
@@ -164,7 +184,7 @@ def capture(base: str, receipt: Path) -> list[tuple[Image.Image, int]]:
             frame(page, 450)
             tap(page, page.get_by_role("button", name="Add", exact=True), 450)
         field.blur()
-        shot(page, "03-people")
+        shot(page, "04-people")
         frame(page, 1300)
 
         tap(page, page.get_by_role("button", name="Continue"))
@@ -184,18 +204,25 @@ def capture(base: str, receipt: Path) -> list[tuple[Image.Image, int]]:
         tap(page, elote.get_by_role("button", name="Jordan", exact=True), 450)
         marg.scroll_into_view_if_needed()
         page.evaluate("window.scrollBy(0, 120)")
-        shot(page, "04-assign")
-        frame(page, 1800)
+        shot(page, "05-assign")
+        frame(page, 1200)
+        ipa = card(page, "Hazy IPA")
+        tap(page, ipa.get_by_role("button", name="Alex", exact=True), 450)
+        tap(page, ipa.get_by_role("button", name="Jordan", exact=True), 450)
+        tap(page, card(page, "Truffle Fries").get_by_role("button", name="All", exact=True))
+        frame(page, 1200)
 
         tap(page, page.get_by_role("button", name="Continue"))
         page.wait_for_selector("text=Tax & tip")
-        shot(page, "05-tax-tip")
+        shot(page, "06-tax-tip")
         frame(page, 2000)
+        tap(page, page.get_by_role("group", name="Who paid The Tap Room").get_by_role("button", name="Alex"), 700)
+        frame(page, 1200)
 
         tap(page, page.get_by_role("button", name="See who owes what"))
         page.wait_for_selector("text=Who owes what")
         page.wait_for_timeout(300)
-        shot(page, "06-summary")
+        shot(page, "07-summary")
         frame(page, 3000)
 
         # End on a shared item's breakdown.

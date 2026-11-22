@@ -13,7 +13,8 @@ flowchart TD
   Left{{"the screen you left off on"}}
 
   Start -->|"Take photo / Upload<br/>or Enter items by hand"| Review
-  Review -->|"Continue<br/>(every item has a price)"| People
+  Review -->|"Add another receipt<br/>(photo, upload or by hand)"| Review
+  Review -->|"Continue<br/>(every receipt has items,<br/>every item has a price)"| People
   People -->|"Continue<br/>(at least one person)"| Assign
   Assign -->|Continue| TaxTip
   TaxTip -->|See who owes what| Summary
@@ -23,11 +24,11 @@ flowchart TD
   Start -.->|"Continue draft"| Left
 ```
 
-If a scan fails, you stay on Start and see a message explaining why.
+If a scan fails, you stay where you were (Start, or Review when adding a receipt) and see a message explaining why.
 
 | Screen | Blocks Continue when | Saves |
 | --- | --- | --- |
-| Review | no items, or any item without a price | draft |
+| Review | a receipt with no items, any item without a price, or a scan still running | draft |
 | People | no people | draft |
 | Assign | never (unassigned items get a warning) | draft |
 | Tax & tip | never | draft |

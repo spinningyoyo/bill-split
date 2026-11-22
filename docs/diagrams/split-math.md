@@ -1,6 +1,17 @@
 # Split math
 
-How `computeSplit` (in `frontend/src/lib/split.ts`) turns items and assignments into per-person totals. Every number is in whole cents.
+How `computeSplit` (in `frontend/src/lib/split.ts`) turns receipts into per-person totals. Every number is in whole cents.
+
+Each receipt is split on its own by `computeReceipt`, then each person's shares are added up:
+
+```mermaid
+flowchart LR
+  R1["Receipt 1<br/>computeReceipt"] --> P1["each person's share<br/>sums to receipt 1 exactly"]
+  R2["Receipt 2<br/>computeReceipt"] --> P2["each person's share<br/>sums to receipt 2 exactly"]
+  P1 & P2 --> T["each person's total = sum of their shares<br/>sum of totals = sum of receipts, exactly"]
+```
+
+Inside `computeReceipt`, for one receipt:
 
 ```mermaid
 flowchart TD
@@ -26,6 +37,22 @@ flowchart TD
   UB --> AL
   AL --> OUT["each person: subtotal + tax share + tip share<br/>sum of all = items + tax + tip, exactly"]
 ```
+
+## Who pays whom
+
+After the shares, `computeSplit` works out the payments that settle everyone (`settle`):
+
+```mermaid
+flowchart LR
+  P["paid = totals of the receipts<br/>this person paid for"] --> N["net = paid − share<br/>positive: gets money back<br/>negative: owes"]
+  N --> S["sort who owes and who is owed,<br/>biggest first"]
+  S --> M["biggest debtor pays biggest creditor<br/>min(owes, is owed)"]
+  M --> R{"anyone left?"}
+  R -- yes --> M
+  R -- no --> T["transfers: at most people − 1"]
+```
+
+Each payment clears at least one person, which is why there are never more than people − 1 payments. Unassigned items count against nobody, so whoever paid for them stays owed that amount until they are assigned.
 
 ## `allocate`: dividing cents so they always add up
 
@@ -55,3 +82,29 @@ Four people, $80.75 of food, $7.17 tax, 20% tip before tax ($16.15).
 - Me had 35% of the food (28.25 ÷ 80.75), so Me pays 35% of the tax and tip.
 - Shared guacamole ($9.00, 4 ways) is $2.25 each.
 - The three margaritas ($33.00) were split by unit at $11.00 each.
+
+## Two receipts (from the user guide)
+
+The same four go on to a bar: $22.99 of items, $1.98 tax, 20% tip before tax ($4.60), total $29.57. Alex and Jordan split the IPAs ($14.00); everyone shares the fries ($8.99).
+
+| | Taqueria | Bar | Total |
+| --- | ---: | ---: | ---: |
+| Me | 36.41 | 2.89 | **39.30** |
+| Alex | 34.15 | 11.90 | **46.05** |
+| Sam | 12.57 | 2.89 | **15.46** |
+| Jordan | 20.94 | 11.89 | **32.83** |
+| **Bill** | 104.07 | 29.57 | **133.64** |
+
+- The bar's tax and tip follow the bar's items only. Sam had only fries there, so Sam's share of the bar's tip is 45¢, not a share of the whole night's tip.
+- The fries split four ways leave one odd cent ($8.99 → 2.25, 2.25, 2.25, 2.24), so Alex and Jordan's bar totals differ by 1¢.
+
+If Me paid the taqueria and Alex paid the bar:
+
+| | Paid | Share | Net |
+| --- | ---: | ---: | ---: |
+| Me | 104.07 | 39.30 | +64.77 |
+| Alex | 29.57 | 46.05 | −16.48 |
+| Sam | 0 | 15.46 | −15.46 |
+| Jordan | 0 | 32.83 | −32.83 |
+
+Payments, biggest first: Jordan pays Me $32.83, Alex pays Me $16.48, Sam pays Me $15.46.

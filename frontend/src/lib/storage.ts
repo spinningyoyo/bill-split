@@ -1,4 +1,4 @@
-import type { Assignment, Item, Person, Split } from '../types';
+import type { Assignment, Item, Person, Receipt, Split } from '../types';
 import { PERSON_COLORS, newId, todayIso } from './util';
 
 const RECENT_KEY = 'billsplit.recent.v1';
@@ -99,44 +99,35 @@ const num = (x: unknown, fallback: number) => (typeof x === 'number' && Number.i
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const centsOrNull = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : null);
 const strArr = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : []);
+const str = (x: unknown, fallback: string) => (typeof x === 'string' ? x : fallback);
+const NOT_A_SPLIT = "That file isn't a saved split.";
 
-/** Accept a saved split (from a file or storage), filling in anything missing. Throws if it isn't one. */
-export function validateSplit(data: unknown): Split {
-  if (!isObj(data) || data.version !== 1 || !Array.isArray(data.items) || !Array.isArray(data.people)) {
-    throw new Error("That file isn't a saved split.");
-  }
-  const items: Item[] = data.items.filter(isObj).map((i) => ({
-    id: typeof i.id === 'string' ? i.id : newId(),
-    name: typeof i.name === 'string' ? i.name : '',
-    qty: clamp(Math.round(num(i.qty, 1)), 1, 99), // same limit as the quantity field; huge values would hang split-by-unit
-    priceCents: centsOrNull(i.priceCents),
-    flag: i.flag === 'low_confidence' || i.flag === 'no_price' ? i.flag : null,
-  }));
-  const people: Person[] = data.people.filter(isObj).map((p, idx) => ({
-    id: typeof p.id === 'string' ? p.id : newId(),
-    name: typeof p.name === 'string' ? p.name : `Person ${idx + 1}`,
-    color: typeof p.color === 'string' ? p.color : PERSON_COLORS[idx % PERSON_COLORS.length],
-  }));
-  const assignments: Record<string, Assignment> = {};
-  if (isObj(data.assignments)) {
-    for (const [id, a] of Object.entries(data.assignments)) {
-      if (!isObj(a)) continue;
-      if (a.mode === 'units' && Array.isArray(a.units)) assignments[id] = { mode: 'units', units: a.units.map(strArr) };
-      else assignments[id] = { mode: 'whole', people: strArr(a.people) };
-    }
-  }
-  const r = isObj(data.receipt) ? data.receipt : {};
+function readAssignment(a: unknown): Assignment {
+  if (isObj(a) && a.mode === 'units' && Array.isArray(a.units)) return { mode: 'units', units: a.units.map(strArr) };
+  return { mode: 'whole', people: isObj(a) ? strArr(a.people) : [] };
+}
+
+/** `assignmentOf` exists for version 1 files, which kept assignments beside the items. */
+function readReceipt(data: Record<string, unknown>, assignmentOf: (itemId: string, item: Record<string, unknown>) => unknown): Receipt {
+  const items: Item[] = (Array.isArray(data.items) ? data.items : []).filter(isObj).map((i) => {
+    const id = str(i.id, newId());
+    return {
+      id,
+      name: str(i.name, ''),
+      qty: clamp(Math.round(num(i.qty, 1)), 1, 99), // same limit as the quantity field; huge values would hang split-by-unit
+      priceCents: centsOrNull(i.priceCents),
+      flag: i.flag === 'low_confidence' || i.flag === 'no_price' ? i.flag : null,
+      assignment: readAssignment(assignmentOf(id, i)),
+    };
+  });
+  const r = isObj(data.totals) ? data.totals : {};
   const t = isObj(data.tip) ? data.tip : {};
   const mode = t.mode === 'post' || t.mode === 'fixed' || t.mode === 'receipt' ? t.mode : 'pre';
   return {
-    version: 1,
-    id: typeof data.id === 'string' ? data.id : newId(),
-    name: typeof data.name === 'string' ? data.name : 'Split',
-    date: typeof data.date === 'string' ? data.date : todayIso(),
+    id: str(data.id, newId()),
+    name: str(data.name, 'Receipt'),
     items,
-    people,
-    assignments,
-    receipt: {
+    totals: {
       subtotalCents: centsOrNull(r.subtotalCents),
       taxCents: centsOrNull(r.taxCents) ?? 0,
       tipCents: centsOrNull(r.tipCents),
@@ -144,5 +135,41 @@ export function validateSplit(data: unknown): Split {
     },
     tip: { mode, percent: clamp(num(t.percent, 20), 0, 100), fixedCents: centsOrNull(t.fixedCents) ?? 0 },
     rawLines: strArr(data.rawLines),
+    paidBy: str(data.paidBy, ''),
+  };
+}
+
+/** Version 1 held exactly one receipt inline; it becomes a split with a single receipt. */
+function receiptsFromV1(data: Record<string, unknown>): Receipt[] {
+  if (!Array.isArray(data.items)) throw new Error(NOT_A_SPLIT);
+  const assignments = isObj(data.assignments) ? data.assignments : {};
+  const receipt = readReceipt(
+    { id: newId(), name: data.name, items: data.items, totals: data.receipt, tip: data.tip, rawLines: data.rawLines },
+    (id) => assignments[id],
+  );
+  return [receipt];
+}
+
+/** Accept a saved split (from a file or storage), filling in anything missing. Throws if it isn't one. */
+export function validateSplit(data: unknown): Split {
+  if (!isObj(data) || !Array.isArray(data.people) || (data.version !== 1 && data.version !== 2)) throw new Error(NOT_A_SPLIT);
+  let receipts: Receipt[];
+  if (data.version === 1) receipts = receiptsFromV1(data);
+  else if (Array.isArray(data.receipts)) receipts = data.receipts.filter(isObj).map((r) => readReceipt(r, (_, i) => i.assignment));
+  else throw new Error(NOT_A_SPLIT);
+  if (receipts.length === 0) throw new Error(NOT_A_SPLIT);
+
+  const people: Person[] = data.people.filter(isObj).map((p, idx) => ({
+    id: str(p.id, newId()),
+    name: str(p.name, `Person ${idx + 1}`),
+    color: str(p.color, PERSON_COLORS[idx % PERSON_COLORS.length]),
+  }));
+  return {
+    version: 2,
+    id: str(data.id, newId()),
+    name: str(data.name, 'Split'),
+    date: str(data.date, todayIso()),
+    people,
+    receipts,
   };
 }

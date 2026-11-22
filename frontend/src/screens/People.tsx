@@ -6,15 +6,15 @@ import { recentNames } from '../lib/storage';
 import { PERSON_COLORS, initials, newId } from '../lib/util';
 
 function withoutPerson(s: Split, id: string): Split {
-  const assignments = Object.fromEntries(
-    Object.entries(s.assignments).map(([itemId, a]) => [
-      itemId,
-      a.mode === 'units'
-        ? { ...a, units: a.units.map((u) => u.filter((p) => p !== id)) }
-        : { ...a, people: a.people.filter((p) => p !== id) },
-    ]),
-  );
-  return { ...s, people: s.people.filter((p) => p.id !== id), assignments };
+  const drop = (ids: string[]) => ids.filter((p) => p !== id);
+  const receipts = s.receipts.map((r) => ({
+    ...r,
+    items: r.items.map((i) => ({
+      ...i,
+      assignment: i.assignment.mode === 'units' ? { mode: 'units' as const, units: i.assignment.units.map(drop) } : { mode: 'whole' as const, people: drop(i.assignment.people) },
+    })),
+  }));
+  return { ...s, people: s.people.filter((p) => p.id !== id), receipts };
 }
 
 export default function People({ split, go, back, update }: ScreenProps) {

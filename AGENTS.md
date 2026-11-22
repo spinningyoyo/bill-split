@@ -2,7 +2,7 @@
 
 Rules for coding agents (and people) working in this repo.
 
-Bill Split is a small single-user web app: a receipt photo goes in, per-person totals with tax and tip come out. It runs on a laptop at home and is used from a phone on the same Wi-Fi. Read [docs/architecture/overview.md](docs/architecture/overview.md) before larger changes.
+Bill Split is a small single-user web app: receipt photos from one outing go in, one total per person with tax and tip comes out. It runs on a laptop at home and is used from a phone on the same Wi-Fi. Read [docs/architecture/overview.md](docs/architecture/overview.md) before larger changes.
 
 ## Working With the User
 
@@ -25,9 +25,9 @@ Bill Split is a small single-user web app: a receipt photo goes in, per-person t
 
 These are decisions already made. Ask before changing any of them.
 
-- **Scope:** one user, one receipt at a time, US receipts. No accounts, no database, no ledger or running balances.
+- **Scope:** one user, one outing at a time (any number of receipts, the same people), US receipts. No accounts, no database, no ledger or running balances across outings.
 - **Privacy:** OCR runs locally (RapidOCR). No AI or cloud OCR services. The receipt photo is never stored, on the server or in the browser.
-- **Money:** integer cents everywhere in the frontend. Convert dollars to cents once, in `splitFromReceipt`. Divide money only with `allocate` in `frontend/src/lib/split.ts` so shares always sum to the bill exactly.
+- **Money:** integer cents everywhere in the frontend. Convert dollars to cents once, in `receiptFromParsed`. Divide money only with `allocate` in `frontend/src/lib/split.ts` so shares always sum to the bill exactly.
 - **Parser:** `backend/src/bill_split_backend/parser.py` stays pure: no image, OCR, or I/O code. Every parsing rule is testable with hand-made `Word`/`Line` lists.
 - **No contrast boosting before OCR.** CLAHE turned "33.00" into "3..0" on phone JPEGs. See the docstring on `preprocess` in `ocr.py`.
 - **Plain http on the LAN:** `crypto.randomUUID` and `navigator.clipboard` are unavailable. Use `newId` and `copyText` from `frontend/src/lib/util.ts`.

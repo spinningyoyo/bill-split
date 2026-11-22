@@ -1,16 +1,22 @@
 # Data model
 
-The `Split` is the one object the app works on. It is kept in the browser while you edit, and it's exactly what a `.split.json` file contains. Defined in `frontend/src/types.ts`. All money fields are integer cents.
+The `Split` is the one object the app works on: one outing, with the people and every receipt from it. It is kept in the browser while you edit, and it's exactly what a `.split.json` file contains. Defined in `frontend/src/types.ts`. All money fields are integer cents.
 
 ```mermaid
 classDiagram
   direction LR
 
   class Split {
-    version: 1
+    version: 2
     id: string
     name: string
     date: YYYY-MM-DD
+  }
+
+  class Receipt {
+    id: string
+    name: string
+    paidBy: person id
     rawLines: string[]
   }
 
@@ -47,18 +53,19 @@ classDiagram
     fixedCents: number
   }
 
-  Split "1" *-- "*" Item : items
   Split "1" *-- "1..*" Person : people
-  Split "1" *-- "*" Assignment : assignments by item id
-  Split "1" *-- "1" ReceiptTotals : receipt
-  Split "1" *-- "1" TipSettings : tip
-  Assignment ..> Item : for
+  Split "1" *-- "1..*" Receipt : receipts
+  Receipt "1" *-- "*" Item : items
+  Receipt "1" *-- "1" ReceiptTotals : totals
+  Receipt "1" *-- "1" TipSettings : tip
+  Item "1" *-- "1" Assignment : assignment
   Assignment ..> Person : by id
+  Receipt ..> Person : paidBy
 ```
 
 ## The server's response
 
-`POST /api/parse` returns a different, simpler shape in **dollars**. `splitFromReceipt` converts it to a `Split`:
+`POST /api/parse` returns a different, simpler shape in **dollars**. `receiptFromParsed` converts it to a `Receipt`. The first receipt starts a new `Split` (named after it, with "Me" as the first person); later ones are appended to `receipts`:
 
 ```mermaid
 flowchart LR
@@ -68,13 +75,12 @@ flowchart LR
     t["subtotal, tax, tip, total"]
     ln[lines]
   end
-  subgraph S["Split (cents)"]
+  subgraph S["Receipt (cents)"]
     nm[name]
-    si["items[]: id, name, qty,<br/>priceCents, flag"]
-    rc[receipt]
+    si["items[]: id, name, qty,<br/>priceCents, flag,<br/>assignment: nobody yet"]
+    rc[totals]
     tp["tip: on receipt if a tip<br/>was found, else 20% pre-tax"]
     rl[rawLines]
-    pp["people: [Me]"]
   end
   m --> nm
   it --> si
@@ -84,6 +90,7 @@ flowchart LR
 ```
 
 Notes:
-- `assignments` is keyed by item id. Items with no entry are unassigned.
-- People removed after assigning are ignored when totals are computed (and stripped from assignments when removed on the People screen).
-- Loading a file or a stored split runs `validateSplit`, which fills in missing fields with defaults. It rejects only files without `version: 1` and arrays of items and people.
+- An item with an empty `assignment` is unassigned.
+- `paidBy` is empty for a new receipt. Empty, or the id of someone since removed, means the first person paid.
+- People removed after assigning are ignored when totals are computed (and stripped from every item's assignment when removed on the People screen).
+- Loading a file or a stored split runs `validateSplit`, which fills in missing fields with defaults. Version 1 files (a single receipt stored inline, with assignments keyed by item id) are converted to version 2 with one receipt. It rejects files without a `people` array, and version 2 files without at least one receipt.

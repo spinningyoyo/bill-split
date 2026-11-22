@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { Split } from '../types';
 import { Icon, card, primaryBtn, secondaryBtn, sectionLabel } from '../components/ui';
 import { listRecent, readSplitFile, removeRecent } from '../lib/storage';
-import { computeSplit } from '../lib/split';
+import { allItems, computeSplit } from '../lib/split';
 import { formatMoney } from '../lib/money';
 import { formatDate } from '../lib/util';
 
@@ -60,7 +60,7 @@ export default function Start({
   return (
     <main className="flex flex-col gap-6 px-5 pt-[max(32px,env(safe-area-inset-top))] pb-8">
       <div className="flex items-center gap-3.5">
-        <img src="/logo.svg" alt="" width={56} height={56} className="size-14 shrink-0" />
+        <img src="/logo.svg" alt="" width={64} height={64} className="size-16 shrink-0 [image-rendering:pixelated]" />
         <div className="flex flex-col gap-0.5">
           <h1 className="text-[28px] leading-tight font-bold tracking-tight text-accent">Bill Split</h1>
           <p className="text-[15px] text-muted">Snap a receipt, assign items, done.</p>
@@ -72,14 +72,15 @@ export default function Start({
           <span className="flex-1">
             <span className="block text-[15px] font-semibold">Continue “{draft.name}”</span>
             <span className="block text-[13px] text-muted">
-              {draft.items.length} items · you were {STEP_NAMES[draftStep] ?? 'in progress'}
+              {draft.receipts.length > 1 && `${draft.receipts.length} receipts · `}
+              {allItems(draft).length} items · you were {STEP_NAMES[draftStep] ?? 'in progress'}
             </span>
           </span>
           <Icon name="back" className="rotate-180 text-muted" />
         </button>
       )}
 
-      <section className="flex flex-col items-center gap-3 rounded-[18px] border-[1.5px] border-dashed border-[#C3C9D6] bg-white px-5 pt-7 pb-4 text-center">
+      <section className="flex flex-col items-center gap-3 rounded-[18px] border-[1.5px] border-dashed border-field bg-white px-5 pt-7 pb-4 text-center">
         <div className="flex size-[60px] items-center justify-center rounded-full bg-accent-soft text-accent">
           <Icon name="camera" size={28} />
         </div>
@@ -131,6 +132,7 @@ export default function Start({
                       <span className="block truncate text-[15px] font-semibold">{s.name}</span>
                       <span className="block text-[13px] text-muted">
                         {formatDate(s.date)} · {s.people.length} {s.people.length === 1 ? 'person' : 'people'}
+                        {s.receipts.length > 1 && ` · ${s.receipts.length} receipts`}
                       </span>
                     </span>
                     <span className="font-mono text-[15px] font-medium tabular">{formatMoney(computeSplit(s).total)}</span>

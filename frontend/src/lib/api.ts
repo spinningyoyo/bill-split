@@ -1,5 +1,6 @@
-import type { ParsedReceipt, Split } from '../types';
+import type { ParsedReceipt, Receipt, Split } from '../types';
 import { toCents } from './money';
+import { emptyAssignment } from './split';
 import { PERSON_COLORS, newId, todayIso } from './util';
 
 const MAX_SIDE = 2600;
@@ -59,26 +60,35 @@ export async function scanReceipt(file: File): Promise<ParsedReceipt> {
   return res.json();
 }
 
-export function newSplit(): Split {
+export function newReceipt(): Receipt {
   return {
-    version: 1,
     id: newId(),
     name: 'Receipt',
-    date: todayIso(),
     items: [],
-    people: [{ id: newId(), name: 'Me', color: PERSON_COLORS[0] }],
-    assignments: {},
-    receipt: { subtotalCents: null, taxCents: 0, tipCents: null, totalCents: null },
+    totals: { subtotalCents: null, taxCents: 0, tipCents: null, totalCents: null },
     tip: { mode: 'pre', percent: 20, fixedCents: 0 },
     rawLines: [],
+    paidBy: '',
   };
 }
 
-export function splitFromReceipt(parsed: ParsedReceipt): Split {
-  const split = newSplit();
+/** A new split around its first receipt, named after it. */
+export function newSplit(first: Receipt = newReceipt()): Split {
+  return {
+    version: 2,
+    id: newId(),
+    name: first.name,
+    date: todayIso(),
+    people: [{ id: newId(), name: 'Me', color: PERSON_COLORS[0] }],
+    receipts: [first],
+  };
+}
+
+/** The one place scanned dollars become cents. */
+export function receiptFromParsed(parsed: ParsedReceipt): Receipt {
   const tipOnReceipt = parsed.tip === null ? null : toCents(parsed.tip);
   return {
-    ...split,
+    ...newReceipt(),
     name: parsed.merchant || 'Receipt',
     items: parsed.items.map((i) => ({
       id: newId(),
@@ -86,8 +96,9 @@ export function splitFromReceipt(parsed: ParsedReceipt): Split {
       qty: i.qty,
       priceCents: i.price === null ? null : toCents(i.price),
       flag: i.flag,
+      assignment: emptyAssignment(),
     })),
-    receipt: {
+    totals: {
       subtotalCents: parsed.subtotal === null ? null : toCents(parsed.subtotal),
       taxCents: parsed.tax === null ? 0 : toCents(parsed.tax),
       tipCents: tipOnReceipt,

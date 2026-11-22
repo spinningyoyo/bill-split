@@ -1,4 +1,4 @@
-import type { Assignment, Item, Split } from '../types';
+import type { Assignment, Item, Person, Receipt, Split } from '../types';
 
 /**
  * Divide `total` cents in proportion to `weights` so the parts always sum to `total`.
@@ -26,17 +26,17 @@ export function allocate(total: number, weights: number[]): number[] {
   return parts;
 }
 
-export function tipCents(split: Split, itemsTotal: number): number {
-  const { tip, receipt } = split;
+export function tipCents(receipt: Receipt, itemsTotal: number): number {
+  const { tip, totals } = receipt;
   switch (tip.mode) {
     case 'pre':
       return Math.round((itemsTotal * tip.percent) / 100);
     case 'post':
-      return Math.round(((itemsTotal + receipt.taxCents) * tip.percent) / 100);
+      return Math.round(((itemsTotal + totals.taxCents) * tip.percent) / 100);
     case 'fixed':
       return tip.fixedCents;
     case 'receipt':
-      return receipt.tipCents ?? 0;
+      return totals.tipCents ?? 0;
   }
 }
 
@@ -45,17 +45,45 @@ export interface Line {
   cents: number;
 }
 
-export interface Share {
-  lines: Line[];
+export interface Totals {
   subtotal: number;
   tax: number;
   tip: number;
   total: number;
 }
 
-export interface SplitResult {
-  people: (Share & { personId: string })[];
+export interface Share extends Totals {
+  lines: Line[];
+}
+
+export interface ReceiptResult {
+  receiptId: string;
+  /** Same order as split.people. */
+  people: Share[];
   unassigned: Share & { itemIds: string[] };
+  itemsTotal: number;
+  tax: number;
+  tip: number;
+  total: number;
+}
+
+/** One payment that settles up: `from` pays `to`. */
+export interface Transfer {
+  from: string;
+  to: string;
+  cents: number;
+}
+
+export interface SplitResult {
+  receipts: ReceiptResult[];
+  /**
+   * Each person's share across every receipt, same order as split.people.
+   * `paid` is what they paid at the till; `net` = paid - total (positive: they get money back).
+   */
+  people: (Totals & { personId: string; paid: number; net: number })[];
+  /** The fewest payments that settle everyone, largest debts first. */
+  transfers: Transfer[];
+  unassigned: Totals & { itemIds: string[] };
   itemsTotal: number;
   tax: number;
   tip: number;
@@ -69,10 +97,10 @@ export function emptyAssignment(): Assignment {
   return { mode: 'whole', people: [] };
 }
 
-/** Units mode only makes sense for qty > 1, and needs exactly qty slots. */
-export function normalizeAssignment(item: Item, a: Assignment | undefined, validIds: Set<string>): Assignment {
+/** Units mode only makes sense for qty > 1, and needs exactly qty slots. Drops people who were removed. */
+export function normalizeAssignment(item: Item, validIds: Set<string>): Assignment {
+  const a = item.assignment;
   const keep = (ids: string[]) => ids.filter((id) => validIds.has(id));
-  if (!a) return emptyAssignment();
   if (a.mode === 'units' && item.qty > 1) {
     const units = Array.from({ length: item.qty }, (_, i) => keep(a.units[i] ?? []));
     return { mode: 'units', units };
@@ -85,9 +113,15 @@ export function isAssigned(a: Assignment): boolean {
   return a.mode === 'units' ? a.units.every((u) => u.length > 0) : a.people.length > 0;
 }
 
-export function computeSplit(split: Split): SplitResult {
-  const validIds = new Set(split.people.map((p) => p.id));
-  const shares = new Map(split.people.map((p) => [p.id, { lines: [] as Line[], subtotal: 0 }]));
+export const allItems = (split: Split): Item[] => split.receipts.flatMap((r) => r.items);
+
+/**
+ * Split one receipt. Tax and tip are divided in proportion to each person's items on this receipt,
+ * so every receipt's shares add up to that receipt exactly.
+ */
+export function computeReceipt(receipt: Receipt, people: Person[]): ReceiptResult {
+  const validIds = new Set(people.map((p) => p.id));
+  const shares = new Map(people.map((p) => [p.id, { lines: [] as Line[], subtotal: 0 }]));
   const unassigned = { lines: [] as Line[], subtotal: 0, itemIds: [] as string[] };
 
   const give = (ids: string[], cents: number, label: string, itemId: string) => {
@@ -107,10 +141,10 @@ export function computeSplit(split: Split): SplitResult {
   };
 
   let itemsTotal = 0;
-  for (const item of split.items) {
+  for (const item of receipt.items) {
     const price = item.priceCents ?? 0;
     itemsTotal += price;
-    const a = normalizeAssignment(item, split.assignments[item.id], validIds);
+    const a = normalizeAssignment(item, validIds);
     const name = item.name.trim() || 'Item';
     if (a.mode === 'units') {
       const unitPrices = allocate(price, a.units.map(() => 1));
@@ -120,35 +154,94 @@ export function computeSplit(split: Split): SplitResult {
     }
   }
 
-  const tax = split.receipt.taxCents;
-  const tip = tipCents(split, itemsTotal);
-  const weights = [...split.people.map((p) => shares.get(p.id)!.subtotal), unassigned.subtotal];
+  const tax = receipt.totals.taxCents;
+  const tip = tipCents(receipt, itemsTotal);
+  const weights = [...people.map((p) => shares.get(p.id)!.subtotal), unassigned.subtotal];
   const taxParts = allocate(tax, weights);
   const tipParts = allocate(tip, weights);
-
-  const people = split.people.map((p, i) => {
-    const s = shares.get(p.id)!;
-    return {
-      personId: p.id,
-      lines: s.lines,
-      subtotal: s.subtotal,
-      tax: taxParts[i],
-      tip: tipParts[i],
-      total: s.subtotal + taxParts[i] + tipParts[i],
-    };
+  const share = (lines: Line[], subtotal: number, i: number): Share => ({
+    lines,
+    subtotal,
+    tax: taxParts[i],
+    tip: tipParts[i],
+    total: subtotal + taxParts[i] + tipParts[i],
   });
-  const u = split.people.length;
+
   return {
-    people,
-    unassigned: {
-      ...unassigned,
-      tax: taxParts[u],
-      tip: tipParts[u],
-      total: unassigned.subtotal + taxParts[u] + tipParts[u],
-    },
+    receiptId: receipt.id,
+    people: people.map((p, i) => share(shares.get(p.id)!.lines, shares.get(p.id)!.subtotal, i)),
+    unassigned: { ...share(unassigned.lines, unassigned.subtotal, people.length), itemIds: unassigned.itemIds },
     itemsTotal,
     tax,
     tip,
     total: itemsTotal + tax + tip,
+  };
+}
+
+const addTotals = (a: Totals, b: Totals): Totals => ({
+  subtotal: a.subtotal + b.subtotal,
+  tax: a.tax + b.tax,
+  tip: a.tip + b.tip,
+  total: a.total + b.total,
+});
+const ZERO: Totals = { subtotal: 0, tax: 0, tip: 0, total: 0 };
+
+export function payerOf(receipt: Receipt, people: Person[]): string | null {
+  return people.some((p) => p.id === receipt.paidBy) ? receipt.paidBy : (people[0]?.id ?? null);
+}
+
+/**
+ * Match people who owe with people who are owed, biggest amounts first. Each payment clears at
+ * least one person, so n people never need more than n - 1 payments.
+ * Money for unassigned items stays with whoever paid for them until those items are assigned.
+ */
+export function settle(ids: string[], net: number[]): Transfer[] {
+  const side = (sign: number) =>
+    net
+      .map((n, i) => ({ id: ids[i], left: sign * n, i }))
+      .filter((x) => x.left > 0)
+      .sort((a, b) => b.left - a.left || a.i - b.i);
+  const debtors = side(-1);
+  const creditors = side(1);
+  const transfers: Transfer[] = [];
+  let d = 0;
+  let c = 0;
+  while (d < debtors.length && c < creditors.length) {
+    const cents = Math.min(debtors[d].left, creditors[c].left);
+    transfers.push({ from: debtors[d].id, to: creditors[c].id, cents });
+    debtors[d].left -= cents;
+    creditors[c].left -= cents;
+    if (debtors[d].left === 0) d++;
+    if (creditors[c].left === 0) c++;
+  }
+  return transfers;
+}
+
+/** Split every receipt on its own, add up what each person owes, then work out who pays whom. */
+export function computeSplit(split: Split): SplitResult {
+  const receipts = split.receipts.map((r) => computeReceipt(r, split.people));
+  const sumOf = (pick: (r: ReceiptResult) => number) => receipts.reduce((a, r) => a + pick(r), 0);
+  const paid = split.people.map((p) =>
+    split.receipts.reduce((a, r, k) => a + (payerOf(r, split.people) === p.id ? receipts[k].total : 0), 0),
+  );
+  const people = split.people.map((p, i) => {
+    const totals = receipts.reduce((a, r) => addTotals(a, r.people[i]), ZERO);
+    return { personId: p.id, ...totals, paid: paid[i], net: paid[i] - totals.total };
+  });
+  return {
+    receipts,
+    people,
+    transfers: settle(
+      people.map((p) => p.personId),
+      people.map((p) => p.net),
+    ),
+    unassigned: {
+      ...receipts.reduce((a, r) => addTotals(a, r.unassigned), ZERO),
+      itemIds: receipts.flatMap((r) => r.unassigned.itemIds),
+    },
+    itemsTotal: sumOf((r) => r.itemsTotal),
+    tax: sumOf((r) => r.tax),
+    tip: sumOf((r) => r.tip),
+    total: sumOf((r) => r.total),
   };
 }

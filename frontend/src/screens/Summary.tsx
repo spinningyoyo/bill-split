@@ -1,22 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Split } from '../types';
 import type { ScreenProps } from './props';
-import { Avatar, BottomBar, Icon, Toast, TopBar, card, primaryBtn, secondaryBtn } from '../components/ui';
-import { computeSplit, type SplitResult } from '../lib/split';
+import { Avatar, BottomBar, Icon, Toast, TopBar, card, primaryBtn, secondaryBtn, sectionLabel } from '../components/ui';
+import { computeSplit, payerOf, type SplitResult } from '../lib/split';
 import { formatMoney } from '../lib/money';
 import { copyText, formatDate, initials } from '../lib/util';
 import { downloadSplit, saveRecent } from '../lib/storage';
 
 export function summaryText(split: Split, r: SplitResult): string {
+  const name = (id: string) => split.people.find((p) => p.id === id)?.name ?? '?';
   const lines = [`${split.name} · ${formatDate(split.date)}`];
+  if (split.people.length > 1) {
+    if (r.transfers.length === 0) lines.push('Nobody owes anyone.');
+    r.transfers.forEach((t) => lines.push(`${name(t.from)} pays ${name(t.to)} ${formatMoney(t.cents)}`));
+    lines.push('');
+    lines.push('Shares:');
+  }
   split.people.forEach((p, i) => lines.push(`${p.name}: ${formatMoney(r.people[i].total)}`));
   if (r.unassigned.itemIds.length) lines.push(`Unassigned: ${formatMoney(r.unassigned.total)}`);
   lines.push(`Total ${formatMoney(r.total)} (tax ${formatMoney(r.tax)}, tip ${formatMoney(r.tip)})`);
+  const paidBy = (i: number) => (split.people.length > 1 ? ` paid by ${name(payerOf(split.receipts[i], split.people) ?? '')}` : '');
+  if (split.receipts.length > 1 || split.people.length > 1)
+    lines.push(split.receipts.map((rc, i) => `${rc.name || 'Receipt'} ${formatMoney(r.receipts[i].total)}${paidBy(i)}`).join(' · '));
   return lines.join('\n');
 }
 
 export default function Summary({ split, go, back, update, finish }: ScreenProps) {
   const r = computeSplit(split);
+  const multiple = split.receipts.length > 1;
   const labels = initials(split.people.map((p) => p.name));
   const [open, setOpen] = useState<string | null>(split.people[0]?.id ?? null);
   const [toast, setToast] = useState<string | null>(null);
@@ -56,7 +67,7 @@ export default function Summary({ split, go, back, update, finish }: ScreenProps
             />
           </div>
           <div className="flex items-baseline justify-between">
-            <span className="text-sm text-muted">Bill total</span>
+            <span className="text-sm text-muted">{split.receipts.length > 1 ? `Total of ${split.receipts.length} receipts` : 'Bill total'}</span>
             <span className="font-mono text-[30px] font-semibold tracking-tight tabular">{formatMoney(r.total)}</span>
           </div>
           {r.unassigned.itemIds.length === 0 ? (
@@ -77,6 +88,30 @@ export default function Summary({ split, go, back, update, finish }: ScreenProps
           )}
         </section>
 
+        {split.people.length > 1 && (
+          <section aria-label="Who pays whom" className={`${card} flex flex-col overflow-hidden`}>
+            <h2 className="px-3.5 pt-3 pb-1 text-base font-semibold">Who pays whom</h2>
+            {r.transfers.length === 0 && <p className="px-3.5 pb-3 text-sm text-muted">Nobody owes anyone.</p>}
+            <ul className="divide-y divide-line">
+              {r.transfers.map((t) => {
+                const from = split.people.findIndex((p) => p.id === t.from);
+                const to = split.people.findIndex((p) => p.id === t.to);
+                return (
+                  <li key={`${t.from}-${t.to}`} className="flex items-center gap-2 px-3.5 py-2.5">
+                    <Avatar label={labels[from]} color={split.people[from].color} size={30} />
+                    <span className="min-w-0 truncate text-[15px] font-semibold">{split.people[from].name}</span>
+                    <Icon name="arrow" size={16} className="text-muted" />
+                    <Avatar label={labels[to]} color={split.people[to].color} size={30} />
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{split.people[to].name}</span>
+                    <span className="font-mono text-lg font-semibold tabular">{formatMoney(t.cents)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {split.people.length > 1 && <h2 className={`px-1 pt-2 ${sectionLabel}`}>Each person's share</h2>}
         {split.people.map((p, i) => {
           const share = r.people[i];
           const isOpen = open === p.id;
@@ -92,6 +127,7 @@ export default function Summary({ split, go, back, update, finish }: ScreenProps
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-base font-semibold">{p.name}</span>
                   <span className="text-xs text-muted">
+                    {share.paid > 0 && `Paid ${formatMoney(share.paid)} · `}
                     {formatMoney(share.subtotal)} items · {formatMoney(share.tax)} tax · {formatMoney(share.tip)} tip
                   </span>
                 </span>
@@ -100,21 +136,35 @@ export default function Summary({ split, go, back, update, finish }: ScreenProps
               </button>
               {isOpen && (
                 <div className="flex flex-col gap-1 border-t border-line py-2 pr-3.5 pl-16">
-                  {share.lines.length === 0 && <p className="text-sm text-muted">Nothing assigned.</p>}
-                  {share.lines.map((l, k) => (
-                    <div key={k} className="flex justify-between gap-2 text-sm">
-                      <span>{l.label}</span>
-                      <span className="font-mono tabular">{formatMoney(l.cents)}</span>
-                    </div>
-                  ))}
-                  <div className="flex justify-between gap-2 text-sm text-muted">
-                    <span>Tax share</span>
-                    <span className="font-mono tabular">{formatMoney(share.tax)}</span>
-                  </div>
-                  <div className="flex justify-between gap-2 text-sm text-muted">
-                    <span>Tip share</span>
-                    <span className="font-mono tabular">{formatMoney(share.tip)}</span>
-                  </div>
+                  {share.subtotal === 0 && share.total === 0 && <p className="text-sm text-muted">Nothing assigned.</p>}
+                  {split.receipts.map((rc, k) => {
+                    const part = r.receipts[k].people[i];
+                    if (multiple && part.lines.length === 0) return null;
+                    return (
+                      <div key={rc.id} className={`flex flex-col gap-1 ${multiple && k > 0 ? 'mt-1.5' : ''}`}>
+                        {multiple && (
+                          <div className="flex justify-between gap-2 text-[13px] font-semibold">
+                            <span>{rc.name || 'Receipt'}</span>
+                            <span className="font-mono tabular">{formatMoney(part.total)}</span>
+                          </div>
+                        )}
+                        {part.lines.map((l, n) => (
+                          <div key={n} className="flex justify-between gap-2 text-sm">
+                            <span>{l.label}</span>
+                            <span className="font-mono tabular">{formatMoney(l.cents)}</span>
+                          </div>
+                        ))}
+                        <div className="flex justify-between gap-2 text-sm text-muted">
+                          <span>Tax share</span>
+                          <span className="font-mono tabular">{formatMoney(part.tax)}</span>
+                        </div>
+                        <div className="flex justify-between gap-2 text-sm text-muted">
+                          <span>Tip share</span>
+                          <span className="font-mono tabular">{formatMoney(part.tip)}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </section>

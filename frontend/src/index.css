@@ -7,12 +7,13 @@
   --color-ink: #15171c;
   --color-body: #3a3f4b;
   --color-muted: #5b6170;
-  --color-line: #e3e5ea;
-  --color-field: #d5d9e2;
-  --color-ground: #f5f6f8;
+  --color-line: #ebe6d8;
+  --color-field: #dcd6c6;
+  --color-ground: #fffbf0;
+  --color-well: #f4eedf;
   --color-accent: #1f6b3a;
   --color-accent-dark: #14532d;
-  --color-accent-soft: #e5f1dd;
+  --color-accent-soft: #fff1c2;
   --color-warn: #9a4a06;
   --color-warn-ink: #7a3a05;
   --color-warn-bg: #fef3e2;

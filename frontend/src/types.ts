@@ -2,12 +2,16 @@
 
 export type Flag = 'low_confidence' | 'no_price' | null;
 
+/** Who had an item: shared evenly as a whole, or each unit of a multi-quantity line separately. */
+export type Assignment = { mode: 'whole'; people: string[] } | { mode: 'units'; units: string[][] };
+
 export interface Item {
   id: string;
   name: string;
   qty: number;
   priceCents: number | null; // null = the scanner couldn't read it
   flag: Flag;
+  assignment: Assignment;
 }
 
 export interface Person {
@@ -15,9 +19,6 @@ export interface Person {
   name: string;
   color: string;
 }
-
-/** Who had an item: shared evenly as a whole, or each unit of a multi-quantity line separately. */
-export type Assignment = { mode: 'whole'; people: string[] } | { mode: 'units'; units: string[][] };
 
 export type TipMode = 'pre' | 'post' | 'fixed' | 'receipt';
 
@@ -35,17 +36,26 @@ export interface ReceiptTotals {
   totalCents: number | null;
 }
 
+/** One paper receipt. Tax and tip belong to it, because each place charges its own. */
+export interface Receipt {
+  id: string;
+  name: string;
+  items: Item[];
+  totals: ReceiptTotals;
+  tip: TipSettings;
+  rawLines: string[];
+  /** Person id of whoever paid this receipt. Empty, or someone since removed, means the first person. */
+  paidBy: string;
+}
+
+/** One outing: the same people sharing one or more receipts. */
 export interface Split {
-  version: 1;
+  version: 2;
   id: string;
   name: string;
   date: string; // YYYY-MM-DD
-  items: Item[];
   people: Person[];
-  assignments: Record<string, Assignment>;
-  receipt: ReceiptTotals;
-  tip: TipSettings;
-  rawLines: string[];
+  receipts: Receipt[];
 }
 
 /** What POST /api/parse returns. */

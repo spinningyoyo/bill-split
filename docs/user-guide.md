@@ -1,10 +1,10 @@
 # User guide
 
-Bill Split reads a restaurant receipt from a photo, lets you tap who had what, and tells everyone what they owe, with tax and tip shared fairly.
+Bill Split reads restaurant receipts from photos, lets you tap who had what, and tells everyone who to pay and how much, with tax and tip shared fairly. One outing can have several receipts, such as dinner and then drinks, each paid by a different person; everyone still gets one answer.
 
-<img src="images/walkthrough.gif" alt="A full split: scan a receipt, review items, add people, tap who had what, pick a tip, see who owes what" width="300">
+<img src="images/walkthrough.gif" alt="A full split: scan a receipt, add a second one, review items, add people, tap who had what, pick a tip, see who owes what" width="300">
 
-*The whole flow in about 30 seconds. The receipt and names are made up.*
+*The whole flow in about 40 seconds. The receipts and names are made up.*
 
 ## Set up (once)
 
@@ -71,11 +71,21 @@ The scanner gets most lines right, but this screen is where you catch what it mi
 - Tap any name, quantity or price to fix it. Use **×** to remove a line and **Add item** for one it missed.
 - **From the receipt** shows the subtotal, tax, tip and total it found. Fix the tax here if it's wrong, because that's what gets split.
 - **What the scanner read** (at the bottom) shows the raw text. It's useful when something looks off.
-- **Rescan** goes back to try another photo.
+- **Rescan** reads a new photo of that receipt and replaces what's on screen.
+
+#### More than one receipt
+
+<img src="images/03-second-receipt.png" alt="Review screen with a second receipt, The Tap Room, added below Luna Taqueria" width="260">
+
+At the bottom of Review, **Another receipt from this outing?** adds one: **Take photo**, **Upload**, or **Enter one by hand**. Use it when the same group paid at more than one place, or the table got separate checks.
+
+- Each receipt gets its own section with its own banner, items and printed totals. Tap its name to rename it, or the trash icon to remove it.
+- You add the people once. They are the same for every receipt.
+- Continue is blocked until every receipt has at least one item and every item has a price.
 
 ### 3. Who's splitting?
 
-<img src="images/03-people.png" alt="People screen listing Me, Alex, Sam and Jordan" width="260">
+<img src="images/04-people.png" alt="People screen listing Me, Alex, Sam and Jordan" width="260">
 
 
 - "Me" is already there. Type a name and tap **Add** for each person.
@@ -84,46 +94,56 @@ The scanner gets most lines right, but this screen is where you catch what it mi
 
 ### 4. Who had what?
 
-<img src="images/04-assign.png" alt="Assign screen: three margaritas split by unit to Me, Alex and Jordan, with running subtotals at the top" width="260">
+<img src="images/05-assign.png" alt="Assign screen: three margaritas split by unit to Me, Alex and Jordan, with running subtotals at the top" width="260">
 
 
 - Tap the avatars under each item to say who had it. If several people are picked, they split it evenly. **All** picks everyone.
 - Items with nobody yet have an orange border. The bar at the bottom counts how many are left.
 - **Split by unit** appears on lines with a quantity over 1. Use it when, say, three margaritas went to three different people. Each unit gets its own row of avatars. **Assign as one item** switches back.
-- The running subtotals at the top update as you tap.
+- With several receipts, items are grouped under each receipt's name.
+- The running subtotals at the top update as you tap, across all receipts.
 
 You can continue with items unassigned. The Summary shows them separately so nothing is lost.
 
 ### 5. Tax & tip
 
-<img src="images/05-tax-tip.png" alt="Tax and tip screen: 20% before tax selected, total $104.07" width="260">
+<img src="images/06-tax-tip.png" alt="Tax and tip screen for Luna Taqueria: paid by Me, tax $7.17, 20% tip before tax" width="260">
 
 
+- **Paid by**: tap whoever paid this receipt at the till. It starts as the first person on the list (usually Me). Each receipt can have a different payer. Only one person per receipt.
+- Each receipt has its own tax and tip, because each place charges its own. With one receipt there's just one of each.
 - **Tax** comes from the receipt. Change it here if needed.
 - **Tip**, four ways:
   - **% before tax**: the usual choice. Pick 15/18/20/22 or type a custom %.
   - **% after tax**: the percentage includes tax.
   - **Fixed amount**: a dollar figure.
   - **On receipt**: use the tip or auto-gratuity printed on the receipt. This is picked automatically when one was found.
-- Tax and tip are shared **in proportion to what each person ordered**. If your food was 35% of the bill, you pay 35% of the tax and tip.
+- Tax and tip are shared **in proportion to what each person ordered on that receipt**. If your food was 35% of the dinner bill, you pay 35% of the dinner's tax and tip. Someone who had nothing at the bar pays none of the bar's tax or tip.
 
 ### 6. Who owes what
 
-<img src="images/06-summary.png" alt="Summary: Me $36.41, Alex $34.15, Sam $12.57, with Me's items expanded" width="260">
+<img src="images/07-summary.png" alt="Summary of 2 receipts, $133.64: Jordan pays Me $32.83, Alex pays Me $16.48, Sam pays Me $15.46, then each person's share" width="260">
 
 
-- Each person's total, with items, tax and tip underneath. Tap a person to see their item-by-item breakdown. Shared items show as "· ½", "· ⅓" and so on.
+- **Who pays whom** comes first: the payments that settle everyone up. Example: Me paid dinner ($104.07) and Alex paid the bar ($29.57). Alex's share of the night is $46.05, so Alex pays Me the difference, $16.48. The list uses as few payments as possible, never more than one fewer than the number of people.
+- **Each person's share** follows: their one total for everything, with items, tax and tip underneath (and what they paid, if they paid a receipt). Tap a person to see their item-by-item breakdown, grouped by receipt when there are several. Shared items show as "· ½", "· ⅓" and so on.
 - "Everyone's shares add up to the bill exactly" confirms the totals match to the cent. Any leftover pennies from rounding go to the people with the largest fractions.
-- If items are still unassigned, an orange banner shows the amount. Tap **Fix** to go back.
+- If items are still unassigned, an orange banner shows the amount. Tap **Fix** to go back. Until they're assigned, nobody is asked to pay for them, so whoever paid that receipt is short by that amount.
 - Tap the name or date at the top to change them, which is handy for finding it later.
 - **Copy as text** copies a short summary to paste into the group chat:
   ```
   Luna Taqueria · Oct 30, 2026
-  Me: $36.41
-  Alex: $34.15
-  Sam: $12.57
-  Jordan: $20.94
-  Total $104.07 (tax $7.17, tip $16.15)
+  Jordan pays Me $32.83
+  Alex pays Me $16.48
+  Sam pays Me $15.46
+
+  Shares:
+  Me: $39.30
+  Alex: $46.05
+  Sam: $15.46
+  Jordan: $32.83
+  Total $133.64 (tax $9.15, tip $20.75)
+  Luna Taqueria $104.07 paid by Me · The Tap Room $29.57 paid by Alex
   ```
 - **Save split** downloads a `.split.json` file and keeps a copy in this browser.
 - **Done** keeps a copy in this browser and returns to the start.
@@ -150,5 +170,5 @@ The receipt photo is never saved, on the phone or the laptop.
 ## Good to know
 
 - US receipts only: dollar amounts and US labels like Subtotal, Tax, Tip and Gratuity.
-- One receipt at a time. It doesn't track running balances between people.
+- One outing at a time, with as many receipts as it had. It doesn't track running balances between people across outings.
 - Discounts and coupons on the receipt come through as negative items, and they reduce the share of whoever they're assigned to.
