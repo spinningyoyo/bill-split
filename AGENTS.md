@@ -35,6 +35,7 @@ These are decisions already made. Ask before changing any of them.
 - **Saved files:** anything read from storage or a `.split.json` file goes through `validateSplit`. When changing the `Split` shape, keep old files loading or bump `version` with a migration.
 - **Look:** colors come from the theme tokens in `frontend/src/index.css` (accent `#1F6B3A`). The "Me" avatar stays blue. Touch targets at least 44 px.
 - **Python packages:** use uv (`uv add`, `uv run`). Never pip.
+- **Brand files:** the logo, favicons and home-screen icons in `frontend/public/` come from ink-studio. `ink.toml` lists them and `ink.sha256` records their content. Never edit them here; change the art in ink-studio and export it. `make test` fails when a file differs from `ink.sha256`.
 
 ## Code Quality
 

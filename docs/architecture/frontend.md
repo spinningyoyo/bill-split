@@ -115,6 +115,6 @@ The unassigned bucket carries its share of tax and tip too, so assigning those i
 
 - Colors are Tailwind theme tokens in `index.css`: accent `#1F6B3A` (dollar green), warnings in orange, success in a lighter green.
 - The "Me" avatar is blue (`PERSON_COLORS[0]`) on purpose, so it stands out from the green UI.
-- The logo ("Halves", a toucan whose bill is snapped in two) is in `public/logo.svg`. `favicon.svg` is a simpler version for small sizes.
+- The logo is Benjy, a pixel hornbill, in `public/logo.svg`. The browser tab uses `favicon.svg`. All brand files in `public/` come from ink-studio (see Project Rules).
 - Amounts use a monospace font with tabular figures so columns line up.
 - Touch targets are at least 44 px.

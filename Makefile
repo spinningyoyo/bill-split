@@ -17,6 +17,7 @@ dev:  ## Development: API with auto-reload on :8000, Vite with hot reload on :51
 	wait
 
 test:  ## All tests and the type check
+	shasum -a 256 -c --quiet ink.sha256
 	cd backend && uv run pytest -q
 	cd frontend && npm test && npm run typecheck
 
